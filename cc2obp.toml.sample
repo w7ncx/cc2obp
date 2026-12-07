@@ -17,6 +17,13 @@ cc_os_version         = "Linux"
 cc_keepalive_interval = 10     # seconds, formal spec §8 (~10s)
 cc_link_timeout       = 35     # seconds without a received keepalive -> link dead
 
+# CC-CC listening ports (optional; default to spec values). Normally not needed
+# unless running multiple cc2obp instances on the same host (use DNAT to forward
+# each port trio) or if another service uses the default ports.
+# cc_control_port = 42421      # TCP: control channel (§4, §7)
+# cc_voice_port   = 42422      # UDP: voice (RTP) and keepalive (§6, §8)
+# cc_trial_port   = 42420      # UDP: link-test diagnostic reflector (§9)
+
 # ---------------------------------------------------------------------------
 # OpenBridge peers (§6.1). Any number; each is a distinct remote HBlink3,
 # HBlink4, or other OpenBridge-capable peer, in isolation.
@@ -71,8 +78,11 @@ openbridge_system    = "hblink-a"
 cc_role              = "outbound"
 cc_lid               = 69
 cc_remote_ip         = "203.0.113.18"
-cc_remote_port       = 42421
-cc_remote_voice_port = 42422
+# cc_remote_port and cc_remote_voice_port are optional; they default to the global
+# cc_control_port and cc_voice_port if not specified here. Omit them if the remote
+# c-Bridge uses standard ports (42421 control, 42422 voice).
+# cc_remote_port       = 42421
+# cc_remote_voice_port = 42422
 cc_channel_name      = "MYBRIDGE-9"
 
 # [[link]]

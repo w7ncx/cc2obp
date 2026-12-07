@@ -657,19 +657,20 @@ static void on_voice_readable(ev_loop *loop, int fd, void *ud)
         return;
     }
 
-    LOGD(LOGN, "UDP 42422: unrecognized packet from %s (len=%d pt=%d) — dropped", src_ip, n, pt);
+    LOGD(LOGN, "UDP %d (voice): unrecognized packet from %s (len=%d pt=%d) — dropped", mx->cfg->cc_voice_port, src_ip, n, pt);
 }
 
 /* ---------------- shared UDP 42420 trial-echo (§9 of formal spec) — stateless ---------------- */
 
 static void on_trial_readable(ev_loop *loop, int fd, void *ud)
 {
-    (void)loop; (void)ud;
+    (void)loop;
+    cccc_mux *mx = ud;
     uint8_t buf[2048];
     char src_ip[INET_ADDRSTRLEN]; int src_port;
     int n = udp_recvfrom(fd, buf, sizeof buf, src_ip, &src_port);
     if (n <= 0) return;
-    log_wire("cccc.wire", "UDP 42420 TRIAL %s:%d %d %s (reflected)", src_ip, src_port, n, log_hex(buf, n));
+    log_wire("cccc.wire", "UDP %d (trial-echo) TRIAL %s:%d %d %s (reflected)", mx->cfg->cc_trial_port, src_ip, src_port, n, log_hex(buf, n));
     udp_sendto(fd, buf, (size_t)n, src_ip, src_port);
 }
 
@@ -691,20 +692,20 @@ cccc_mux *cccc_mux_new(Config *cfg, struct translator *tr, ev_loop *loop)
 
 int cccc_mux_start(cccc_mux *mx)
 {
-    mx->voice_fd = udp_bind("0.0.0.0", CCCC_VOICE_PORT);
-    if (mx->voice_fd < 0) { LOGE(LOGN, "failed to bind UDP %d (voice)", CCCC_VOICE_PORT); return -1; }
+    mx->voice_fd = udp_bind("0.0.0.0", mx->cfg->cc_voice_port);
+    if (mx->voice_fd < 0) { LOGE(LOGN, "failed to bind UDP %d (voice)", mx->cfg->cc_voice_port); return -1; }
     ev_add_fd(mx->loop, mx->voice_fd, on_voice_readable, mx);
 
-    mx->trial_fd = udp_bind("0.0.0.0", CCCC_TRIAL_PORT);
-    if (mx->trial_fd < 0) { LOGE(LOGN, "failed to bind UDP %d (trial-echo)", CCCC_TRIAL_PORT); return -1; }
+    mx->trial_fd = udp_bind("0.0.0.0", mx->cfg->cc_trial_port);
+    if (mx->trial_fd < 0) { LOGE(LOGN, "failed to bind UDP %d (trial-echo)", mx->cfg->cc_trial_port); return -1; }
     ev_add_fd(mx->loop, mx->trial_fd, on_trial_readable, mx);
 
-    mx->listen_fd = tcp_listen("0.0.0.0", CCCC_CONTROL_PORT);
-    if (mx->listen_fd < 0) { LOGE(LOGN, "failed to listen on TCP %d (control)", CCCC_CONTROL_PORT); return -1; }
+    mx->listen_fd = tcp_listen("0.0.0.0", mx->cfg->cc_control_port);
+    if (mx->listen_fd < 0) { LOGE(LOGN, "failed to listen on TCP %d (control)", mx->cfg->cc_control_port); return -1; }
     ev_add_fd(mx->loop, mx->listen_fd, on_listen_readable, mx);
 
     LOGI(LOGN, "CC-CC sockets up — voice/keepalive udp/%d, trial-echo udp/%d, control tcp/%d",
-         CCCC_VOICE_PORT, CCCC_TRIAL_PORT, CCCC_CONTROL_PORT);
+         mx->cfg->cc_voice_port, mx->cfg->cc_trial_port, mx->cfg->cc_control_port);
 
     for (int i = 0; i < mx->cfg->n_link; i++) {
         const LinkConfig *lcfg = &mx->cfg->link[i];

@@ -33,6 +33,9 @@ Identity and timers used on the CC-CC side; there's only one of this table.
 | `cc_code_revision` | Free-text handshake field, presented as a build/revision number. What the c-Bridge actually *does* with this one isn't fully known — see the note below. |
 | `cc_keepalive_interval` | Seconds between originated CC-CC keepalives. Leave at the default (`10`) unless you have a specific reason not to — this is the protocol's own documented cadence. |
 | `cc_link_timeout` | Seconds without a received keepalive before a CC-CC link is declared dead and torn down. Should be a few multiples of `cc_keepalive_interval`. |
+| `cc_control_port` | Optional, default `42421`. TCP port for CC-CC handshake & call signaling (§4, §7). Rarely needed unless running multiple cc2obp instances on the same host, or if another service uses port 42421. |
+| `cc_voice_port` | Optional, default `42422`. UDP port for CC-CC voice (RTP) and keepalive (§6, §8). Rarely needed unless running multiple cc2obp instances on the same host, or if another service uses port 42422. |
+| `cc_trial_port` | Optional, default `42420`. UDP port for CC-CC link-test diagnostic reflector (§9). Rarely needed unless running multiple cc2obp instances on the same host, or if another service uses port 42420. |
 
 None of these fields are validated by the remote beyond the codec/frame-size
 fields in the handshake (always `AMBE`/`60`, which `cc2obp` sends
@@ -48,6 +51,32 @@ practice this hasn't caused observed problems with the default sample
 value, but if you hit odd behavior on a link and everything else in this
 file checks out, `cc_code_revision` is one of the few remaining unknowns
 worth varying.
+
+**Port uniqueness:** The three CC-CC ports (`cc_control_port`, `cc_voice_port`, `cc_trial_port`) must 
+all be different; `cc2obp` will refuse to start with a validation error if any two are the same.
+
+**Multiple instances:** To run multiple cc2obp instances on the same host (e.g., one per c-Bridge 
+using DNAT port forwarding), configure each instance with its own port trio:
+
+```toml
+# Instance 1 (c-bridge-a):
+[global]
+cc_control_port = 42421
+cc_voice_port = 42422
+cc_trial_port = 42420
+
+# Instance 2 (c-bridge-b):
+[global]
+cc_control_port = 42431
+cc_voice_port = 42432
+cc_trial_port = 42430
+```
+
+Then DNAT rules can direct traffic to each instance:
+- Inbound traffic → 42421/42422/42420 ⇒ Instance 1 (c-bridge-a)
+- Inbound traffic → 42431/42432/42430 ⇒ Instance 2 (c-bridge-b)
+
+Each instance will listen on its own port trio and handle its own c-Bridge independently.
 
 ## `[[openbridge]]` — one per remote peer
 
@@ -117,8 +146,8 @@ cc_channel_name      = "MYBRIDGE-9"
 | `cc_role` | `"outbound"`: `cc2obp` dials out to the far Control Center. `"inbound"`: `cc2obp` listens (on the shared TCP 42421) and waits for the far end to dial in. |
 | `cc_lid` | The CC-CC Link ID. **Must match what the far Control Center's own bridge configuration expects for this conduit** — this is the actual routing key on the wire (formal spec §5, §7). Two digits on the wire; per the formal spec, encoding for values over 99 is undefined, so stay at or below 99 until that's resolved upstream. |
 | `cc_remote_ip` | Required for **both** roles. Outbound: the address dialed. Inbound: the expected/pinned source address of the far end — required to disambiguate incoming connections once more than one remote might connect (see `(cc_remote_ip, cc_lid)` uniqueness below). |
-| `cc_remote_port` | **Outbound only** — the far end's TCP control port (normally `42421`). Omit for inbound links; an inbound link never dials out, so it has no use for the remote's control port. |
-| `cc_remote_voice_port` | The far end's UDP voice/keepalive port (normally `42422`), both roles. |
+| `cc_remote_port` | **Outbound only** — optional; defaults to `cc_control_port` if omitted. The far end's TCP control port (normally 42421). |
+| `cc_remote_voice_port` | Optional; defaults to `cc_voice_port` if omitted. The far end's UDP voice/keepalive port (normally 42422), both roles. |
 | `cc_channel_name` | **Outbound only** — sent as the Bridge Group / channel name in the handshake. Informational, not validated, but should be recognizable to whoever's reading logs on the far end. |
 
 **Coordinate with the far Control Center's operator before configuring

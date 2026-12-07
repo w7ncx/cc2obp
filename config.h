@@ -64,6 +64,10 @@ typedef struct {
     double   cc_keepalive_interval; /* seconds, formal spec §8 ~10s */
     double   cc_link_timeout;       /* seconds without a keepalive -> link dead */
 
+    int      cc_control_port;       /* TCP: normally 42421 (optional in TOML) */
+    int      cc_voice_port;         /* UDP: normally 42422 (optional in TOML) */
+    int      cc_trial_port;         /* UDP: normally 42420 (optional in TOML) */
+
     ObpPeerConfig openbridge[CFG_MAX_OPENBRIDGE];
     int           n_openbridge;
 

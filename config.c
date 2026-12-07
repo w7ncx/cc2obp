@@ -200,13 +200,15 @@ static void load_links(const toml *t, errbag *e, Config *cfg)
 
         /* cc_remote_port: meaningful and required ONLY for outbound (§6.4).
          * For inbound, never read it from TOML — always -1 in the runtime
-         * struct regardless of what (if anything) is present in the file. */
+         * struct regardless of what (if anything) is present in the file.
+         * Defaults to global cc_control_port if not specified. */
         if (l->cc_role == CC_ROLE_OUTBOUND)
-            l->cc_remote_port = (int)get_int(t, e, sec, "cc_remote_port", 1, 0, 1, 1, 1, 65535);
+            l->cc_remote_port = (int)get_int(t, e, sec, "cc_remote_port", 0, cfg->cc_control_port, 1, 1, 1, 65535);
         else
             l->cc_remote_port = -1;
 
-        l->cc_remote_voice_port = (int)get_int(t, e, sec, "cc_remote_voice_port", 1, 0, 1, 1, 1, 65535);
+        /* Defaults to global cc_voice_port if not specified */
+        l->cc_remote_voice_port = (int)get_int(t, e, sec, "cc_remote_voice_port", 0, cfg->cc_voice_port, 1, 1, 1, 65535);
 
         if (l->cc_role == CC_ROLE_OUTBOUND)
             get_str(t, e, sec, "cc_channel_name", 1, "", l->cc_channel_name, sizeof l->cc_channel_name);
@@ -288,6 +290,18 @@ int config_load(const char *path, Config *cfg, char *err, size_t errlen)
     cfg->cc_keepalive_interval = (double)get_int(t, &e, "global", "cc_keepalive_interval", 0, 10, 1, 1, 1, 300);
     cfg->cc_link_timeout       = (double)get_int(t, &e, "global", "cc_link_timeout",       0, 35, 1, 1, 1, 3600);
 
+    cfg->cc_control_port = (int)get_int(t, &e, "global", "cc_control_port", 0, 42421, 1, 1, 1, 65535);
+    cfg->cc_voice_port   = (int)get_int(t, &e, "global", "cc_voice_port",   0, 42422, 1, 1, 1, 65535);
+    cfg->cc_trial_port   = (int)get_int(t, &e, "global", "cc_trial_port",   0, 42420, 1, 1, 1, 65535);
+
+    /* Validate that CC-CC ports are unique */
+    if (cfg->cc_control_port == cfg->cc_voice_port)
+        adderr(&e, "[global] cc_control_port and cc_voice_port must be different (%d)", cfg->cc_control_port);
+    if (cfg->cc_control_port == cfg->cc_trial_port)
+        adderr(&e, "[global] cc_control_port and cc_trial_port must be different (%d)", cfg->cc_control_port);
+    if (cfg->cc_voice_port == cfg->cc_trial_port)
+        adderr(&e, "[global] cc_voice_port and cc_trial_port must be different (%d)", cfg->cc_voice_port);
+
     load_openbridge(t, &e, cfg);
     load_links(t, &e, cfg);
 
@@ -328,7 +342,9 @@ static int global_differs(const Config *a, const Config *b)
            strcmp(a->cc_site_name, b->cc_site_name) != 0 || strcmp(a->cc_mac_address, b->cc_mac_address) != 0 ||
            strcmp(a->cc_code_revision, b->cc_code_revision) != 0 || strcmp(a->cc_version, b->cc_version) != 0 ||
            strcmp(a->cc_os_version, b->cc_os_version) != 0 ||
-           a->cc_keepalive_interval != b->cc_keepalive_interval || a->cc_link_timeout != b->cc_link_timeout;
+           a->cc_keepalive_interval != b->cc_keepalive_interval || a->cc_link_timeout != b->cc_link_timeout ||
+           a->cc_control_port != b->cc_control_port || a->cc_voice_port != b->cc_voice_port ||
+           a->cc_trial_port != b->cc_trial_port;
 }
 
 /* Lay the fresh [[openbridge]] entries out over the running slots, matched
